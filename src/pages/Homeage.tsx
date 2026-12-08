@@ -26,6 +26,94 @@ const slides = [
   { first: 'Something', second: 'to share.', text: 'Millet and jaggery laddoos for a sweet finish or an afternoon bite.', image: sweets, alt: 'Round millet and jaggery laddoos on an olive plate', category: 'Sweets' },
 ]
 
+const lifestyles = [
+  { title: 'Grain bowls', description: 'Millets for bowls and khichdi.', range: 'Millets', icon: 'M7 30h34M9 21h30c0 9-6 15-15 15S9 30 9 21Zm10-5c-2-3 0-5 1-7m6 7c-2-3 0-5 1-7' },
+  { title: 'Plant-based', description: 'Paneer for curries and skewers.', range: 'Plant-based paneer', icon: 'M24 37c0-8 1-15 7-21m-7 13C13 28 8 21 8 12c9 0 16 5 16 14m1-2c1-10 7-15 16-16 0 11-5 17-16 19' },
+  { title: 'Baking pantry', description: 'Cane sugar for bakes and brews.', range: 'Organic sugars', icon: 'm24 8 13 7v15l-13 8-13-8V15l13-7Zm-13 7 13 8 13-8M24 23v15m-7-27 13 8' },
+  { title: 'Sweet breaks', description: 'Millet and jaggery laddoos.', range: 'Sweets', icon: 'M5 31h38m-32 0a9 9 0 0 1 18 0m-7-8a8 8 0 0 1 15 7M13 36h22m-19-8h.1m5-5h.1m10 2h.1' },
+  { title: 'Everyday staples', description: 'Browse the whole pantry.', range: '', icon: 'M15 9h18v7l3 5v13a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V21l3-5V9Zm0 7h18m-21 9h24m-19 6h14' },
+]
+
+const sampleReviews = [
+  { label: 'Foxtail millet', image: millet, quote: 'I cooked the millet for a grain bowl on Sunday and used the rest in khichdi the next day.' },
+  { label: 'Plant-based paneer', image: paneer, quote: 'The paneer held its shape in the pan and picked up the spices in my curry.' },
+  { label: 'Millet & jaggery laddoos', image: sweets, quote: 'I set out the laddoos with tea and went back for another before the kettle had cooled.' },
+]
+
+function CustomerReviews() {
+  const [index, setIndex] = useState(0)
+  const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [visible, setVisible] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [navigating, setNavigating] = useState(false)
+  const section = useRef<HTMLElement>(null)
+  const review = sampleReviews[index]
+  const advancing = playing && visible && !hovered && !navigating
+
+  useEffect(() => {
+    const carousel = section.current
+    if (!carousel) return
+
+    const observer = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { threshold: .25 })
+    observer.observe(carousel)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const respectReducedMotion = (event: MediaQueryListEvent) => {
+      if (event.matches) setPlaying(false)
+    }
+    motion.addEventListener('change', respectReducedMotion)
+    return () => motion.removeEventListener('change', respectReducedMotion)
+  }, [])
+
+  useEffect(() => {
+    if (!advancing) return
+    const timer = window.setTimeout(() => setIndex((index + 1) % sampleReviews.length), 3000)
+    return () => window.clearTimeout(timer)
+  }, [advancing, index])
+
+  function moveReview(offset: number) {
+    setIndex(current => (current + offset + sampleReviews.length) % sampleReviews.length)
+  }
+
+  return (
+    <section
+      id="reviews"
+      ref={section}
+      className="page-width reviews-section"
+      aria-labelledby="reviews-title"
+      onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false) }}
+    >
+      <h2 id="reviews-title">Customer reviews</h2>
+      <div aria-live={advancing ? 'off' : 'polite'}>
+        <figure className="review-figure" key={review.label}>
+          <figcaption className="review-byline">
+            <img src={review.image} width="64" height="64" alt="" loading="lazy" />
+            <span><strong>{review.label}</strong><small>Sample review</small></span>
+          </figcaption>
+          <blockquote><p>“{review.quote}”</p></blockquote>
+        </figure>
+      </div>
+      <div
+        className="review-controls"
+        aria-label="Review navigation"
+        role="group"
+        onFocus={() => setNavigating(true)}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setNavigating(false) }}
+      >
+        <button type="button" className="review-arrow" aria-label="Previous review" onClick={() => moveReview(-1)}>‹</button>
+        {sampleReviews.map((item, itemIndex) => (
+          <button key={item.label} type="button" className="review-dot" aria-label={'Read sample review: ' + item.label} aria-current={index === itemIndex ? 'true' : undefined} onClick={() => setIndex(itemIndex)} />
+        ))}
+        <button type="button" className="review-arrow" aria-label="Next review" onClick={() => moveReview(1)}>›</button>
+      </div>
+    </section>
+  )
+}
+
 function SpecialtiesStrip({ categories }: { categories: ReadonlyArray<Category> }) {
   const viewport = useRef<HTMLDivElement>(null)
   const firstSequence = useRef<HTMLDivElement>(null)
@@ -170,7 +258,7 @@ export default function Homeage({
       const track = heroTrack.current
       const next = (slideIndex + 1) % slides.length
       track?.scrollTo({ left: track.clientWidth * next, behavior: next === 0 ? 'instant' : 'auto' })
-    }, 6000)
+    }, 3000)
 
     return () => window.clearTimeout(timer)
   }, [isPlaying, isHeroHovered, isHeroFocused, isHeroTouched, slideIndex])
@@ -281,15 +369,26 @@ export default function Homeage({
           <p className="visually-hidden" role="status">Bag contains {cartCount} {cartCount === 1 ? 'item' : 'items'}.</p>
         </section>
 
-        <section id="the-pantry" className="tasting-note">
-          <div className="tasting-background parallax-media" data-parallax="19" aria-hidden="true">
-            <img src={millet} alt="" loading="lazy" />
-          </div>
-          <div className="page-width tasting-inner">
-            <h2>Make room in the pantry.</h2>
-            <p>Find everyday millets, plant-based paneer, organic sugars, and sweets in one place.</p>
-          </div>
+        <section className="page-width lifestyle-section" aria-labelledby="lifestyle-title">
+          <h2 id="lifestyle-title">Shop by Lifestyle</h2>
+          <ul className="lifestyle-grid">
+            {lifestyles.map(item => (
+              <li key={item.title}>
+                <a className="lifestyle-card" href="#collection" onClick={() => onSelectCategory(item.range)}>
+                  <span className="lifestyle-icon" aria-hidden="true">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={item.icon} />
+                    </svg>
+                  </span>
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                </a>
+              </li>
+            ))}
+          </ul>
         </section>
+
+        <CustomerReviews />
 
         <section id="contact" className="page-width contact-section" aria-labelledby="contact-title">
           <p className="contact-eyebrow">Contact Arissa</p>
@@ -298,7 +397,7 @@ export default function Homeage({
           <div className="contact-actions">
             {contactEmail
               ? <a className="contact-action contact-action-primary" href={'mailto:' + contactEmail}>Email us</a>
-              : <a className="contact-action contact-action-primary" href="#the-pantry">About our pantry</a>}
+              : <a className="contact-action contact-action-primary" href="#ranges">Browse collections</a>}
             <button className="contact-action" type="button" aria-haspopup="dialog" onClick={() => faqDialog.current?.showModal()}>Read the FAQ</button>
           </div>
         </section>
@@ -332,7 +431,7 @@ export default function Homeage({
             <h2>Quick links</h2>
             <ul>
               <li><a className="footer-link" href="#store-search">Search products</a></li>
-              <li><a className="footer-link" href="#the-pantry">About our pantry</a></li>
+              <li><a className="footer-link" href="#reviews">Customer reviews</a></li>
               <li><a className="footer-link" href="#contact">Contact</a></li>
               <li><button className="footer-link" type="button" aria-haspopup="dialog" onClick={() => faqDialog.current?.showModal()}>FAQ</button></li>
             </ul>

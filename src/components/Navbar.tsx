@@ -135,7 +135,7 @@ export default function Navbar({
               </div>
             </details>
             <a href="#ranges">Collections</a>
-            <a href="#the-pantry">About our pantry</a>
+            <a href="#reviews">Customer reviews</a>
           </div>
           <div className="navigation-services" aria-label="Order options">
             <button className="service-button" type="button" aria-haspopup="dialog" id="pickup-location-trigger" onClick={() => pickupDialog.current?.showModal()}>
