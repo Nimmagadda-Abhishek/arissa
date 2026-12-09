@@ -22,28 +22,100 @@ function mapUrl({ latitude, longitude }: PickupLocation) {
   return 'https://www.openstreetmap.org/export/embed.html?' + options
 }
 
-export default function PickupDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
+type PickupDialogProps = {
+  dialogRef: RefObject<HTMLDialogElement | null>
+  onSelect: (name: string) => void
+}
+
+export default function PickupDialog({ dialogRef, onSelect }: PickupDialogProps) {
   const [selectedId, setSelectedId] = useState('')
   const [draftId, setDraftId] = useState('')
-  const activeLocation = pickupLocations.find(location => location.id === draftId) ?? pickupLocations[0]
+  const [search, setSearch] = useState('')
+  const [locationStatus, setLocationStatus] = useState('')
+  const query = search.trim().toLowerCase()
+  const results = pickupLocations.filter(location => (location.name + ' ' + location.address).toLowerCase().includes(query))
+  const match = results.find(location => location.id === draftId)
+  const activeLocation = match ?? results[0]
 
   function confirmLocation() {
-    if (!draftId) return
-    setSelectedId(draftId)
+    if (!match) return
+    setSelectedId(match.id)
+    onSelect(match.name)
     dialogRef.current?.close()
   }
 
+  function findNearest() {
+    if (!navigator.geolocation) {
+      setLocationStatus('Location access is unavailable in this browser.')
+      return
+    }
+    setLocationStatus('Finding your location…')
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      const radians = Math.PI / 180
+      const distance = (store: PickupLocation) => (
+        Math.sin((store.latitude - coords.latitude) * radians / 2) ** 2 +
+        Math.cos(coords.latitude * radians) * Math.cos(store.latitude * radians) *
+        Math.sin((store.longitude - coords.longitude) * radians / 2) ** 2
+      )
+      const [nearest] = [...pickupLocations].sort((a, b) => distance(a) - distance(b))
+      if (!nearest || !dialogRef.current?.open) return
+      setSearch('')
+      setDraftId(nearest.id)
+      setLocationStatus('Nearest pickup location selected. Confirm to use it.')
+    }, () => setLocationStatus('Could not find your location. Try searching by name or address.'), { timeout: 10000 })
+  }
+
   return (
-    <dialog ref={dialogRef} className="pickup-dialog" aria-labelledby="pickup-title" onClose={() => setDraftId(selectedId)}>
-      <div className="pickup-header">
+    <dialog ref={dialogRef} className="pickup-dialog" aria-labelledby="pickup-title" onClose={() => {
+      setDraftId(selectedId)
+      setSearch('')
+      setLocationStatus('')
+    }}>
+      <header className="pickup-header">
         <h2 id="pickup-title">Select pickup location</h2>
         <form method="dialog">
           <button className="account-close" type="submit" aria-label="Close pickup locations">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </form>
-      </div>
+      </header>
       <div className="pickup-layout">
+        <section className="pickup-options" aria-labelledby="pickup-results-title">
+          <div className="pickup-search">
+            <label htmlFor="pickup-search">Search by name or address</label>
+            <input id="pickup-search" type="search" value={search} onChange={event => {
+              setSearch(event.target.value)
+              setLocationStatus('')
+            }} placeholder="City, postcode or store" disabled={!pickupLocations.length} />
+          </div>
+          <h3 id="pickup-results-title">Pickup locations <span>{results.length}</span></h3>
+          {results.length ? (
+            <fieldset className="pickup-list" aria-label="Choose a pickup location">
+              {results.map(location => (
+                <article className="pickup-row" key={location.id}>
+                  <h4>{location.name}</h4>
+                  {location.pickupNote && <p>{location.pickupNote}</p>}
+                  <p>{location.address}</p>
+                  <label>
+                    <input type="radio" name="pickup-location" checked={draftId === location.id} onChange={() => setDraftId(location.id)} />
+                    View on map<span className="visually-hidden">{': ' + location.name}</span>
+                  </label>
+                </article>
+              ))}
+            </fieldset>
+          ) : (
+            <div className="pickup-empty" role="status">
+              <strong>{pickupLocations.length ? 'No matching locations' : 'No pickup locations listed'}</strong>
+              <p>{pickupLocations.length ? 'Try another name or address.' : 'Pickup locations will appear here when Arissa adds them.'}</p>
+            </div>
+          )}
+          {results.length > 0 && (
+            <div className="pickup-footer">
+              <button className="pickup-confirm" type="button" onClick={confirmLocation} disabled={!match}>Confirm location</button>
+            </div>
+          )}
+        </section>
+
         <div className="pickup-map">
           {activeLocation ? (
             <iframe title={'Map of ' + activeLocation.name} src={mapUrl(activeLocation)} loading="lazy" />
@@ -55,32 +127,10 @@ export default function PickupDialog({ dialogRef }: { dialogRef: RefObject<HTMLD
               <span>Pickup map</span>
             </div>
           )}
-        </div>
-
-        <div className="pickup-options">
-          <h3>Pickup locations</h3>
-          {pickupLocations.length ? (
-            <>
-              <fieldset className="pickup-list" aria-label="Choose a pickup location">
-                {pickupLocations.map(location => (
-                  <div className="pickup-row" key={location.id}>
-                    <label>
-                      <input type="radio" name="pickup-location" checked={draftId === location.id} onChange={() => setDraftId(location.id)} />
-                      <span><strong>{location.name}</strong>{location.pickupNote && <small>{location.pickupNote}</small>}</span>
-                    </label>
-                    <details>
-                      <summary aria-label={'Address for ' + location.name}><span aria-hidden="true">+</span></summary>
-                      <p>{location.address}</p>
-                    </details>
-                  </div>
-                ))}
-              </fieldset>
-              <button className="pickup-confirm" type="button" onClick={confirmLocation} disabled={!draftId}>Confirm location</button>
-            </>
-          ) : (
-            <div className="pickup-empty">
-              <strong>No pickup locations listed</strong>
-              <p>Pickup locations will appear here when Arissa adds them.</p>
+          {pickupLocations.length > 0 && (
+            <div className="pickup-map-tools">
+              <button type="button" onClick={findNearest}>Use my location</button>
+              {locationStatus && <p role="status">{locationStatus}</p>}
             </div>
           )}
         </div>

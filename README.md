@@ -23,3 +23,9 @@ If you are developing a production application, we recommend using TypeScript wi
 4. Under Authentication > Settings > Authorized domains, add the storefront domain. Add localhost if testing Google sign-in locally and it is not already listed.
 
 Only the Firebase web app configuration belongs in these variables. Do not put service account credentials or private keys in client-side environment variables.
+
+### Customer session API
+
+After Firebase signs in or restores a customer, the storefront sends the current Firebase ID token to the backend at POST /api/v1/auth/session. The local development default is http://localhost:5000. Set VITE_API_BASE_URL to the deployed API origin for a separate backend, then rebuild the frontend. The production default uses the storefront origin.
+
+The standalone customer entry points are /login and /signup. The header Account button also offers the same Firebase flows.

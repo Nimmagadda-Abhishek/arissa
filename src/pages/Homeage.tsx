@@ -1,12 +1,16 @@
-import FloatingReels from '../components/FloatingReels'
-import { useEffect, useRef, useState, type KeyboardEvent, type UIEvent } from 'react'
+import amazonLogo from '../assets/amazon.jpg'
+import blinkitLogo from '../assets/blinkit.svg'
+import swiggyLogo from '../assets/swiggy.webp'
+import zomatoLogo from '../assets/zomato.svg'
+import Reels from '../components/Reels'
+import { useEffect, useRef, useState } from 'react'
 import millet from '../assets/arissa-millet.webp'
 import paneer from '../assets/arissa-paneer.webp'
-import sugar from '../assets/arissa-cane-sugar.webp'
+import pantryHero from '../assets/arissa-pantry-hero.webp'
 import sweets from '../assets/arissa-laddoos.webp'
 
-type Category = { name: string; image: string; position: string; alternateImage: string; alternatePosition: string }
-type Product = { name: string; range: string; price: number; image: string; position: string }
+type Category = { slug: string; name: string; image: string; position: string; alternateImage: string; alternatePosition: string }
+type Product = { name: string; slug: string; range: string; price: number; image: string; position: string }
 
 type HomeageProps = {
   categories: ReadonlyArray<Category>
@@ -19,11 +23,11 @@ type HomeageProps = {
   onAddToBag: (name: string) => void
 }
 
-const slides = [
-  { first: 'Small grains.', second: 'Good meals.', text: 'Give everyday bowls, salads, and khichdi a place for organic foxtail millet.', image: millet, alt: 'Golden millet grains in an olive ceramic bowl', category: 'Millets' },
-  { first: 'Plant-based.', second: 'Pan-ready.', text: 'Try plant-based paneer in curries, skewers, and weekday stir-fries.', image: paneer, alt: 'White plant-based paneer cubes with fresh cilantro', category: 'Plant-based paneer' },
-  { first: 'A little', second: 'sweetness.', text: 'Stir organic cane sugar into tea, or keep it close for a weekend bake.', image: sugar, alt: 'Golden brown cane sugar and pieces of jaggery', category: 'Organic sugars' },
-  { first: 'Something', second: 'to share.', text: 'Millet and jaggery laddoos for a sweet finish or an afternoon bite.', image: sweets, alt: 'Round millet and jaggery laddoos on an olive plate', category: 'Sweets' },
+const marketplaces = [
+  { name: 'Amazon India', image: amazonLogo, href: 'https://www.amazon.in/' },
+  { name: 'Blinkit', image: blinkitLogo, href: 'https://blinkit.com/' },
+  { name: 'Swiggy', image: swiggyLogo, href: 'https://www.swiggy.com/' },
+  { name: 'Zomato', image: zomatoLogo, href: 'https://www.zomato.com/' },
 ]
 
 const lifestyles = [
@@ -171,12 +175,6 @@ export default function Homeage({
   onSelectCategory,
   onAddToBag,
 }: HomeageProps) {
-  const [slideIndex, setSlideIndex] = useState(0)
-  const isPlaying = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [isHeroHovered, setIsHeroHovered] = useState(false)
-  const [isHeroFocused, setIsHeroFocused] = useState(false)
-  const [isHeroTouched, setIsHeroTouched] = useState(false)
-  const heroTrack = useRef<HTMLDivElement>(null)
   const storefront = useRef<HTMLElement>(null)
   const rangeGrid = useRef<HTMLDivElement>(null)
   const faqDialog = useRef<HTMLDialogElement>(null)
@@ -245,36 +243,6 @@ export default function Homeage({
     return () => observer.disconnect()
   }, [])
 
-  function goToSlide(index: number) {
-    const track = heroTrack.current
-    const next = Math.max(0, Math.min(index, slides.length - 1))
-    track?.scrollTo({ left: track.clientWidth * next })
-  }
-
-  useEffect(() => {
-    if (!isPlaying || isHeroHovered || isHeroFocused || isHeroTouched) return
-
-    const timer = window.setTimeout(() => {
-      const track = heroTrack.current
-      const next = (slideIndex + 1) % slides.length
-      track?.scrollTo({ left: track.clientWidth * next, behavior: next === 0 ? 'instant' : 'auto' })
-    }, 3000)
-
-    return () => window.clearTimeout(timer)
-  }, [isPlaying, isHeroHovered, isHeroFocused, isHeroTouched, slideIndex])
-
-  function syncSlide(event: UIEvent<HTMLDivElement>) {
-    const track = event.currentTarget
-    setSlideIndex(Math.round(track.scrollLeft / track.clientWidth))
-  }
-
-  function handleSlideKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.target !== event.currentTarget) return
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      event.preventDefault()
-      goToSlide(slideIndex + (event.key === 'ArrowRight' ? 1 : -1))
-    }
-  }
   const filtered = products.filter(product =>
     (!category || product.range === category) &&
     product.name.toLowerCase().includes(query.toLowerCase()),
@@ -283,51 +251,22 @@ export default function Homeage({
   return (
     <>
       <main ref={storefront}>
-        <section
-          className="hero"
-          aria-label="Featured pantry products"
-          aria-roledescription="carousel"
-          onPointerEnter={event => { if (event.pointerType === 'mouse') setIsHeroHovered(true) }}
-          onPointerLeave={event => { if (event.pointerType === 'mouse') setIsHeroHovered(false) }}
-        >
-          <div
-            className="hero-track"
-            ref={heroTrack}
-            onScroll={syncSlide}
-            onKeyDown={handleSlideKeys}
-            onFocus={() => setIsHeroFocused(true)}
-            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setIsHeroFocused(false) }}
-            onTouchStart={() => setIsHeroTouched(true)}
-            onTouchEnd={event => setIsHeroTouched(event.touches.length > 0)}
-            onTouchCancel={() => setIsHeroTouched(false)}
-            tabIndex={0}
-            aria-label="Scroll featured banners"
-          >
-            {slides.map((slide, index) => {
-              const Heading = index === 0 ? 'h1' : 'h2'
-              return (
-                <div className="hero-banner" key={slide.category} role="group" aria-roledescription="slide" aria-label={(index + 1) + ' of ' + slides.length + ', ' + slide.category}>
-                  <div className="page-width hero-layout">
-                    <div className="hero-copy">
-                      <p className="eyebrow">{slide.category}</p>
-                      <Heading className="hero-heading">{slide.first}<br /><em>{slide.second}</em></Heading>
-                      <p className="hero-description">{slide.text}</p>
-                      <a className="primary-button" href="#collection" tabIndex={index === slideIndex ? 0 : -1} onClick={() => onSelectCategory(slide.category)}>Discover the range <span aria-hidden="true">↗</span></a>
-                    </div>
-                    <figure className="hero-visual parallax-media" data-parallax="24">
-                      <img src={slide.image} alt={slide.alt} fetchPriority={index === 0 ? 'high' : 'auto'} />
-                    </figure>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          <div className="page-width slide-controls" aria-label="Featured banner controls">
-            <button className="slide-arrow" type="button" aria-label="Previous banner" onClick={() => goToSlide(slideIndex - 1)} disabled={slideIndex === 0}>‹</button>
-            <div className="slide-pagination">
-              {slides.map((item, index) => <button key={item.category} type="button" className="slide-dot" aria-label={item.category} aria-current={index === slideIndex ? 'true' : undefined} onClick={() => goToSlide(index)} />)}
+        <section id="home-hero" className="hero" aria-labelledby="pantry-hero-title">
+          <div className="hero-copy">
+            <p className="hero-eyebrow">The Arissa pantry</p>
+            <h1 id="pantry-hero-title"><span>Pantry <em>staples</em></span><span>with good taste.</span></h1>
+            <p className="hero-description">Organic millets, plant-based paneer, and jaggery sweets for everyday meals and little treats.</p>
+            <div className="hero-actions">
+              <a className="hero-shop" href={import.meta.env.BASE_URL + 'products'}>Shop the pantry</a>
+              <a className="hero-explore" href="#ranges">Explore collections</a>
             </div>
-            <button className="slide-arrow" type="button" aria-label="Next banner" onClick={() => goToSlide(slideIndex + 1)} disabled={slideIndex === slides.length - 1}>›</button>
+            <ul className="hero-highlights">
+              <li><a href="#ranges"><strong>{categories.length}</strong><span>Pantry collections</span></a></li>
+              <li><a href={import.meta.env.BASE_URL + 'bulk-catering'}><strong>Bulk</strong><span>Orders &amp; catering</span></a></li>
+            </ul>
+          </div>
+          <div className="hero-visual" aria-hidden="true">
+            <img src={pantryHero} alt="" width="1536" height="1024" fetchPriority="high" />
           </div>
         </section>
 
@@ -338,12 +277,11 @@ export default function Homeage({
           <div className="range-grid" ref={rangeGrid}>
             {categories.map(item => (
               <div className="range-tile" key={item.name}>
-                <a className="range-card" href="#collection" onClick={() => onSelectCategory(item.name)}>
+                <a className="range-card" href={import.meta.env.BASE_URL + 'collections/' + item.slug}>
                   <div className="range-image parallax-media" data-parallax="13">
                     <img className="range-image-primary" src={item.image} alt="" loading="lazy" style={{ objectPosition: item.position }} />
                     <img className="range-image-alternate" src={item.alternateImage} alt="" loading="lazy" style={{ objectPosition: item.alternatePosition }} />
                   </div>
-                  <span>{item.name} <span aria-hidden="true">↗</span></span>
                 </a>
               </div>
             ))}
@@ -353,6 +291,7 @@ export default function Homeage({
         <section id="collection" className="page-width collection" aria-labelledby="collection-title">
           <div className="section-heading">
             <h2 id="collection-title">{query ? 'Search results' : category || 'Shop the favourites'}</h2>
+            <a className="text-button" href={import.meta.env.BASE_URL + 'products'}>Browse all products</a>
             {(category || query) && <button className="text-button" type="button" onClick={() => onSelectCategory()}>View all products</button>}
           </div>
           {filtered.length ? <div className="product-grid">
@@ -361,13 +300,15 @@ export default function Homeage({
                 <div className="product-image parallax-media" data-parallax="16">
                   <img src={product.image} alt="" loading="lazy" style={{ objectPosition: product.position }} />
                 </div>
-                <div className="product-info"><h3>{product.name}</h3><p>{formatPrice(product.price)}</p></div>
+                <div className="product-info"><h3><a href={import.meta.env.BASE_URL + 'products/' + product.slug}>{product.name}</a></h3><p>{formatPrice(product.price)}</p></div>
                 <button type="button" className="product-add" aria-label={('Add ' + product.name + ' to bag')} onClick={() => onAddToBag(product.name)}>Add to bag <span aria-hidden="true">+</span></button>
               </article>
             ))}
           </div> : <p>No products found for “{query}”.</p>}
           <p className="visually-hidden" role="status">Bag contains {cartCount} {cartCount === 1 ? 'item' : 'items'}.</p>
         </section>
+
+        <Reels />
 
         <section className="page-width lifestyle-section" aria-labelledby="lifestyle-title">
           <h2 id="lifestyle-title">Shop by Lifestyle</h2>
@@ -389,6 +330,49 @@ export default function Homeage({
         </section>
 
         <CustomerReviews />
+
+        <section className="page-width shop-online" aria-labelledby="shop-online-title">
+          <h2 id="shop-online-title">Quick &amp; e-commerce</h2>
+          <ul className="shop-online-marketplaces" aria-label="Marketplaces carrying Arissa">
+            {marketplaces.map(platform => (
+              <li key={platform.name}>
+                <a href={platform.href} target="_blank" rel="noreferrer">
+                  <img src={platform.image} alt={platform.name} loading="lazy" />
+                </a>
+              </li>
+            ))}
+          </ul>
+          <ul className="shop-online-help">
+            <li>
+              <a className="shop-online-action" href="#store-search">
+                <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><circle cx="21" cy="21" r="12" /><path d="m30 30 10 10" /></svg>
+                <strong>Find a product</strong>
+                <span>Search the Arissa pantry.</span>
+              </a>
+            </li>
+            <li>
+              <a className="shop-online-action" href="#pickup-location-trigger">
+                <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M24 43S11 31 11 20a13 13 0 0 1 26 0c0 11-13 23-13 23Z" /><circle cx="24" cy="20" r="4.5" /></svg>
+                <strong>Pickup options</strong>
+                <span>Check available locations.</span>
+              </a>
+            </li>
+            <li>
+              <button className="shop-online-action" type="button" aria-haspopup="dialog" onClick={() => faqDialog.current?.showModal()}>
+                <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M40 22a16 16 0 0 1-16 16H11l2-5a16 16 0 1 1 27-11Z" /><path d="M20 18a4 4 0 1 1 6 3.5c-1.3.7-2 1.5-2 3M24 30h.01" /></svg>
+                <strong>Pantry FAQ</strong>
+                <span>Get to know the range.</span>
+              </button>
+            </li>
+            <li>
+              <a className="shop-online-action" href="#contact">
+                <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="12" width="34" height="24" rx="2" /><path d="m8 14 16 12 16-12" /></svg>
+                <strong>Contact Arissa</strong>
+                <span>Find ways to get in touch.</span>
+              </a>
+            </li>
+          </ul>
+        </section>
 
         <section id="contact" className="page-width contact-section" aria-labelledby="contact-title">
           <p className="contact-eyebrow">Contact Arissa</p>
@@ -433,6 +417,9 @@ export default function Homeage({
               <li><a className="footer-link" href="#store-search">Search products</a></li>
               <li><a className="footer-link" href="#reviews">Customer reviews</a></li>
               <li><a className="footer-link" href="#contact">Contact</a></li>
+              <li><a className="footer-link" href={import.meta.env.BASE_URL + 'login'}>Sign in</a></li>
+              <li><a className="footer-link" href={import.meta.env.BASE_URL + 'blogs'}>Blogs</a></li>
+              <li><a className="footer-link" href={import.meta.env.BASE_URL + 'careers'}>Careers</a></li>
               <li><button className="footer-link" type="button" aria-haspopup="dialog" onClick={() => faqDialog.current?.showModal()}>FAQ</button></li>
             </ul>
           </nav>
@@ -463,11 +450,14 @@ export default function Homeage({
         <div className="footer-meta">
           <div className="page-width footer-meta-inner">
             <small>© {new Date().getFullYear()} Arissa</small>
+            <nav className="footer-policy-links" aria-label="Store policies">
+              <a className="footer-link" href={import.meta.env.BASE_URL + 'terms-and-conditions'}>Terms &amp; Conditions</a>
+              <a className="footer-link" href={import.meta.env.BASE_URL + 'privacy-policy'}>Privacy Policy</a>
+            </nav>
             <a className="footer-link" href="#top">Back to top ↑</a>
           </div>
         </div>
       </footer>
-      <FloatingReels />
     </>
   )
 }

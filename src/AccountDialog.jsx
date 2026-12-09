@@ -9,6 +9,7 @@ import {
   signOut,
 } from 'firebase/auth'
 import { auth } from './firebase'
+import { syncBackendSession } from './api'
 
 const messages = {
   'auth/invalid-credential': 'The email or password is incorrect.',
@@ -26,8 +27,8 @@ const messages = {
   'auth/unauthorized-domain': 'Google sign-in is unavailable on this site address.',
 }
 
-export default function AccountDialog({ dialogRef }) {
-  const [mode, setMode] = useState('signin')
+export default function AccountDialog({ dialogRef, initialMode = 'signin', onCustomerNameChange }) {
+  const [mode, setMode] = useState(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [user, setUser] = useState(null)
@@ -35,6 +36,8 @@ export default function AccountDialog({ dialogRef }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [syncAttempt, setSyncAttempt] = useState(0)
+  const [session, setSession] = useState(null)
 
   useEffect(() => {
     if (!auth) return
@@ -46,6 +49,19 @@ export default function AccountDialog({ dialogRef }) {
       setError('Your account session could not be loaded. Please try again.')
     })
   }, [])
+
+  useEffect(() => {
+    if (!user) return
+    const controller = new AbortController()
+
+    syncBackendSession(user, controller.signal).then(profile => {
+      if (!controller.signal.aborted) setSession({ user, attempt: syncAttempt, profile })
+    }).catch(() => {
+      if (!controller.signal.aborted) setSession({ user, attempt: syncAttempt, failed: true })
+    })
+
+    return () => controller.abort()
+  }, [user, syncAttempt])
 
   function switchMode(nextMode) {
     setMode(nextMode)
@@ -88,6 +104,13 @@ export default function AccountDialog({ dialogRef }) {
     })
   }
 
+  const currentSession = session?.user === user && session.attempt === syncAttempt ? session : null
+  const profile = currentSession?.profile
+  const customerName = user ? profile?.display_name?.trim() || user.displayName?.trim() || 'My account' : ''
+
+  useEffect(() => {
+    onCustomerNameChange?.(customerName)
+  }, [customerName, onCustomerNameChange])
   const disabled = !auth || busy || !ready
   const heading = user ? 'Your account' : { signin: 'Welcome back', signup: 'Create your account', reset: 'Reset your password' }[mode]
   const description = {
@@ -96,25 +119,38 @@ export default function AccountDialog({ dialogRef }) {
     reset: 'Enter your email to request a reset link.',
   }[mode]
 
+  const Container = dialogRef ? 'dialog' : 'section'
+
   return (
-    <dialog ref={dialogRef} className="account-dialog" aria-labelledby="account-title" onClose={() => switchMode('signin')}>
+    <Container ref={dialogRef} className={dialogRef ? 'account-dialog' : 'auth-page-card'} aria-labelledby="account-title" onClose={dialogRef ? () => switchMode(initialMode) : undefined}>
       <div className="account-dialog-top">
         <div>
           <h2 id="account-title">{heading}</h2>
           {!user && <p>{description}</p>}
         </div>
-        <form method="dialog">
+        {dialogRef && <form method="dialog">
           <button className="account-close" aria-label="Close account panel">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
-        </form>
+        </form>}
       </div>
 
       {!ready && <p role="status">Loading your account…</p>}
       {!auth && <p className="account-note" role="status">Account access is unavailable until Firebase is connected.</p>}
       {user ? (
         <div className="account-profile">
-          <div><strong>{user.displayName || 'Arissa customer'}</strong><p>{user.email}</p></div>
+          <div>
+            <strong>{profile?.display_name || user.displayName || 'Arissa customer'}</strong>
+            <p>{profile?.email || user.email}</p>
+          </div>
+          {!currentSession && <p className="account-note" role="status">Syncing your account…</p>}
+          {currentSession?.failed && (
+            <div>
+              <p className="account-note account-error" role="alert">You’re signed in, but Arissa couldn’t sync your account.</p>
+              <button type="button" className="account-text-button" disabled={busy} onClick={() => setSyncAttempt(attempt => attempt + 1)}>Retry account sync</button>
+            </div>
+          )}
+          <a className="primary-button" href={import.meta.env.BASE_URL + 'profile'}>View profile</a>
           <button type="button" className="account-submit" disabled={disabled} onClick={() => void runAction(() => signOut(auth))}>Sign out</button>
         </div>
       ) : (
@@ -151,6 +187,6 @@ export default function AccountDialog({ dialogRef }) {
       )}
       {error && <p className="account-note account-error" role="alert">{error}</p>}
       {notice && <p className="account-note" role="status">{notice}</p>}
-    </dialog>
+    </Container>
   )
 }
